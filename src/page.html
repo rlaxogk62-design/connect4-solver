@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>커넥트 4 솔버</title>
+<meta name="claude:search" content="커넥트 4(사목, Connect Four) 7열 6행 판의 완벽 풀이 도구입니다. 두 사람이 둔 수를 순서대로 판에 누르면 열마다 이기는 수, 비기는 수, 지는 수와 몇 수 만에 끝나는지를 계산해 보여 줍니다. 숯빛 패널 위에 연두와 흰 돌이 놓인 판이 있고, 추천 열에 연두 테두리가 표시됩니다.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{color-scheme:light dark;
+  --char:#222320;--lime:#D8EF72;
+  --bg:light-dark(#F4F4F0,#171815);--surface:light-dark(#fff,#20211E);--line:light-dark(#E2E2DB,#34352F);
+  --ink:light-dark(#1C1D1A,#F3F2EC);--text:light-dark(#3C3D39,#CFCEC6);--muted:light-dark(#6B6C65,#9C9B93);
+  --accent:light-dark(#55700F,#D8EF72);
+  --on-dark:#F3F2EC;--on-dark-2:#B3B2AA;--on-dark-3:#8E8D85;--loss:#F2978C;
+  --sans:'Pretendard Variable','Pretendard','Noto Sans KR','Malgun Gothic',sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--char)}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 var(--sans);letter-spacing:-.01em;-webkit-font-smoothing:antialiased;overflow-x:clip}
+::selection{background:var(--lime);color:#1C1D1A}
+button{font:inherit;cursor:pointer;color:inherit;background:transparent;border:1px solid rgba(255,255,255,.25);border-radius:99px;padding:10px 18px;min-height:44px;transition:border-color .15s,background-color .15s}
+button:hover:not(:disabled){border-color:var(--lime)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+
+.top{position:sticky;top:0;z-index:10;height:60px;padding:0 24px;background:var(--char);color:var(--on-dark);display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid rgba(255,255,255,.07)}
+.brand{display:flex;align-items:baseline;gap:12px}
+.brand b{font-weight:700;font-size:18px;letter-spacing:-.03em}
+.brand b::after{content:".";color:var(--lime)}
+.brand span{color:var(--on-dark-3);font-size:12px}
+.badge{font-size:12px;color:#A9A89F;border:1px solid rgba(255,255,255,.18);padding:3px 10px;border-radius:99px;white-space:nowrap}
+
+.hero{background:var(--char);color:var(--on-dark)}
+.hero .in{max-width:1240px;margin:0 auto;padding:64px 24px 72px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);gap:56px;align-items:start}
+.eyebrow{display:flex;align-items:center;gap:10px;color:#BEBDB4;font-size:13px;font-weight:500}
+.eyebrow::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--lime)}
+h1{font-weight:300;font-size:clamp(32px,3.6vw,52px);line-height:1.2;letter-spacing:-.035em;margin:20px 0;word-break:keep-all;text-wrap:balance;color:var(--on-dark)}
+.hero p{color:var(--on-dark-2);line-height:1.85;margin:0 0 28px;word-break:keep-all;max-width:34em}
+.hero p b{color:var(--on-dark);font-weight:600}
+.side{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:20px}
+.side span{color:var(--on-dark-2);font-size:14px;margin-right:6px}
+.side button[aria-pressed=true]{background:rgba(255,255,255,.1);border-color:var(--lime);font-weight:600}
+.status{border-top:1px solid rgba(255,255,255,.12);border-bottom:1px solid rgba(255,255,255,.12);padding:18px 0;margin-bottom:20px;min-height:96px}
+.status strong{display:block;font-size:20px;font-weight:600;color:var(--on-dark);letter-spacing:-.02em;margin-bottom:4px;word-break:keep-all}
+.status strong em{font-style:normal;color:var(--lime)}
+.status div{color:var(--on-dark-2);font-size:14px;line-height:1.75;word-break:keep-all}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seq{margin-top:18px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.seq label{color:var(--on-dark-2);font-size:13px}
+.seq input{font:16px var(--sans);letter-spacing:.04em;flex:1 1 180px;min-height:44px;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.22);border-radius:99px;padding:8px 18px}
+.seq input:focus{outline:0;border-color:var(--lime)}
+.keys{color:var(--on-dark-3);font-size:12px;margin-top:12px}
+
+/* board */
+.boardwrap{position:relative;width:100%}
+.evals,.nums{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;padding:0 12px}
+.evals div{text-align:center;padding:6px 2px 10px;line-height:1.25}
+.evals b{display:block;font-size:15px;font-weight:700}
+.evals small{display:block;font-size:12px;color:var(--on-dark-3);min-height:15px}
+.evals .w b{color:var(--lime)}.evals .l b{color:var(--loss)}.evals .d b{color:var(--on-dark-3);font-weight:500}
+.dot::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:1px;background:var(--lime)}
+.dot.p2::before{background:#ECEBE4}
+.evals .wait b{color:var(--on-dark-3);font-weight:500}
+.board{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:#30312C;border-radius:6px;padding:8px;box-shadow:0 30px 60px rgba(0,0,0,.35)}
+.col{display:grid;grid-template-rows:repeat(6,auto);gap:0;border:0;border-radius:4px;padding:0;min-height:0;position:relative}
+.col:hover:not(:disabled){background:rgba(255,255,255,.05)}
+.col:disabled{cursor:default;opacity:1}
+.col.best{box-shadow:inset 0 0 0 2px var(--lime)}
+.cell{aspect-ratio:1;padding:9%;display:block}
+.cell i{display:block;width:100%;height:100%;border-radius:50%;background:#1B1C19;box-shadow:inset 0 3px 6px rgba(0,0,0,.45)}
+.cell i.p1{background:var(--lime);box-shadow:inset 0 -4px 0 rgba(0,0,0,.14)}
+.cell i.p2{background:#ECEBE4;box-shadow:inset 0 -4px 0 rgba(0,0,0,.14)}
+.cell i.last{background-image:radial-gradient(circle,#222320 0 13%,transparent 14%)}
+.cell i.win{box-shadow:0 0 0 3px #222320,0 0 0 6px var(--lime)}
+.col:hover:not(:disabled) .cell i.ghost{background:rgba(216,239,114,.28)}
+.col:hover:not(:disabled) .cell i.ghost.g2{background:rgba(236,235,228,.28)}
+.nums div{text-align:center;color:var(--on-dark-3);font-size:13px;padding-top:8px}
+.legend{display:flex;gap:18px;flex-wrap:wrap;color:var(--on-dark-2);font-size:13px;margin-top:14px;padding:0 12px}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.legend .a::before{background:var(--lime)}.legend .b::before{background:#ECEBE4}
+.evtitle{color:var(--on-dark-3);font-size:12px;padding:0 12px 4px}
+
+/* body */
+main{max-width:1240px;margin:0 auto;padding:48px 24px 64px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:24px 26px;box-shadow:0 1px 2px rgba(28,29,26,.04)}
+.cardhead{display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:700;font-size:17px;letter-spacing:-.02em;margin-bottom:14px}
+.kicker{background:var(--char);color:var(--lime);border-radius:99px;font-size:11px;font-weight:600;padding:2px 9px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--ink);font-weight:700;border-bottom:1px solid var(--ink);padding:8px}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top;word-break:keep-all}
+td:first-child{white-space:nowrap;font-weight:700;color:var(--ink)}
+ol{margin:0;padding-left:1.3em}
+ol li{margin-bottom:10px;word-break:keep-all;line-height:1.75}
+ol li b,td b{color:var(--ink)}
+.note{font-size:13px;color:var(--muted);margin-top:14px;line-height:1.75;word-break:keep-all}
+.foot{background:var(--char);color:#9C9B93;font-size:13px;line-height:1.8}
+.foot .in{max-width:1240px;margin:0 auto;padding:36px 24px 40px;display:flex;flex-wrap:wrap;gap:20px 48px;justify-content:space-between}
+.foot b{color:var(--on-dark);font-size:15px}.foot b::after{content:".";color:var(--lime)}
+.foot p{margin:4px 0 0;max-width:46em;word-break:keep-all}
+
+@media (prefers-reduced-motion:no-preference){
+  .text>*{animation:rise .6s cubic-bezier(.2,.7,.2,1) both}
+  .text>h1{animation-delay:.05s}.text>p{animation-delay:.1s}.text>.side{animation-delay:.15s}
+  .boardwrap{animation:rise .8s .1s cubic-bezier(.2,.7,.2,1) both}
+  .cell i.drop{animation:drop .28s cubic-bezier(.3,0,.6,1)}
+}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes drop{from{transform:translateY(-160%);opacity:.4}to{transform:none;opacity:1}}
+
+@media (max-width:1000px){
+  .hero .in{grid-template-columns:minmax(0,1fr);gap:32px;padding:40px 16px 48px}
+  .boardwrap{max-width:560px}
+  main{grid-template-columns:minmax(0,1fr);padding:32px 16px 48px}
+  .top{padding:0 16px}.brand span{display:none}
+}
+@media (max-width:480px){
+  .board{padding:4px}.evals,.nums,.legend,.evtitle{padding-left:4px;padding-right:4px}
+  .evals b{font-size:13px}.evals small{font-size:11px}.evals b::before{display:none!important}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><b>커넥트 4 솔버</b><span>7열 × 6행 완전 탐색</span></div>
+  <div class="badge" id="badge">계산기 준비 중</div>
+</header>
+
+<section class="hero">
+  <div class="in">
+    <div class="text">
+      <div class="eyebrow">커넥트 4 · 다음 수 계산</div>
+      <h1>지금 판에서 이기는 열</h1>
+      <p>두 사람이 둔 수를 순서대로 판에 누르면, 남은 모든 수를 끝까지 따져 그 열에 두었을 때 <b>내가 이기는지, 비기는지, 지는지</b>를 열마다 보여 줍니다. 내 차례에 연두 테두리 열에 두고 매번 같은 방법으로 고르면, 이기는 판은 끝까지 이깁니다.</p>
+      <div class="side" role="group" aria-label="내 순서">
+        <span>나는</span>
+        <button id="me1" aria-pressed="true"><span class="dot"></span>선공 · 노란 돌</button>
+        <button id="me2" aria-pressed="false"><span class="dot p2"></span>후공 · 흰 돌</button>
+      </div>
+      <div class="status" id="status" aria-live="polite"><strong>판을 불러오는 중입니다</strong><div></div></div>
+      <div class="row">
+        <button id="undo">한 수 무르기</button>
+        <button id="reset">처음부터</button>
+      </div>
+      <form class="seq" id="seqForm">
+        <label for="seqIn">수순</label>
+        <input id="seqIn" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="예: 4453 (열 번호를 둔 순서대로)">
+        <button type="submit">적용</button>
+      </form>
+      <div class="keys">키보드: 숫자 1~7로 두기, Backspace로 무르기</div>
+    </div>
+
+    <div class="boardwrap">
+      <div class="evtitle" id="evtitle"></div>
+      <div class="evals" id="evals"></div>
+      <div class="board" id="board"></div>
+      <div class="nums"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div></div>
+      <div class="legend"><span class="a">선공</span><span class="b">후공</span><span>가운데 점: 마지막 수 · 숫자: 이기는 쪽이 더 놓을 돌 수</span></div>
+    </div>
+  </div>
+</section>
+
+<main>
+  <div class="card">
+    <div class="cardhead"><span class="kicker">읽는 법</span>열 위에 뜨는 결과</div>
+    <table>
+      <tr><th>표시</th><th>뜻</th></tr>
+      <tr><td>내 승 · 5수</td><td>그 열에 두면 친구가 어떻게 막아도 <b>내가 돌 5개를 더 놓아</b> 이깁니다. 숫자가 작을수록 빨리 끝납니다.</td></tr>
+      <tr><td>비김</td><td>둘 다 끝까지 최선을 두면 판이 다 차서 비깁니다. 친구가 실수하면 이기는 수가 다시 생깁니다.</td></tr>
+      <tr><td>내 패 · 3수</td><td>친구가 최선을 두면 <b>친구가 돌 3개를 더 놓아</b> 이깁니다. 숫자가 클수록 오래 버팁니다.</td></tr>
+      <tr><td>친구 차례</td><td>친구가 그 열에 두었을 때 내 결과입니다. '내 승'이 뜬 열은 친구의 실수입니다.</td></tr>
+    </table>
+    <p class="note">위에서 고른 쪽(선공 또는 후공)이 '나'입니다. 계산은 남은 모든 수를 끝까지 탐색한 결과이고, 초반 판은 미리 계산해 둔 결과표를 씁니다.</p>
+  </div>
+
+  <div class="card">
+    <div class="cardhead"><span class="kicker">이기는 법</span>매판 이기려면</div>
+    <ol>
+      <li><b>선공이면 첫 수는 4열</b>입니다. 7×6 판은 선공이 가운데에 두고 끝까지 최선을 두면 반드시 이깁니다.</li>
+      <li>친구가 둘 때마다 그 열을 누르고, 내 차례에는 <b>연두 테두리 열</b>에 둡니다. 한 번이라도 다른 열에 두면 이기는 판이 비기거나 지는 판으로 바뀔 수 있습니다.</li>
+      <li><b>후공이면</b> 친구가 완벽하게 두는 한 이길 수 없습니다. 연두 테두리 열로 가장 오래 버티다가, 친구 차례에 '내 승'이 뜬 열에 친구가 두면 그때부터 이기는 판입니다.</li>
+    </ol>
+    <p class="note">내가 연두 테두리대로 둔 판은 8수째까지 미리 계산해 두어 바로 나오고, 그 뒤도 대개 몇 초 안에 나옵니다. 초반에 추천과 다른 열에 두면 몇 분까지 걸릴 수 있습니다.</p>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="in">
+    <div><b>커넥트 4 솔버</b><p>7열 × 6행, 네 개를 먼저 잇는 표준 규칙 판만 계산합니다.</p></div>
+    <div><p>탐색 방식: 비트보드 알파-베타 탐색과 전치표(Pascal Pons의 커넥트 4 풀이 설명을 따름). 계산은 모두 이 브라우저 안에서 합니다.</p></div>
+  </div>
+</footer>
+
+<script type="text/plain" id="engine">/*ENGINE*/</script>
+<script type="text/plain" id="book">/*BOOK*/</script>
+<script>
+{
+const W = 7, H = 6;
+const $ = id => document.getElementById(id);
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+
+// empty board: the known result (only the centre wins, with the first player's last stone)
+const covs = new Map();
+let seq = '', me = 1, results = null, cache = new Map([['', [-2, -1, 0, 1, 0, -1, -2]]]), justDropped = -1;
+let wk = null, busy = false, reqId = 0, bookN = 0, started = 0, timer = 0;
+
+// ---- board model ----
+function build(s) {
+  const b = Array.from({ length: W }, () => []), cells = [];
+  let win = null;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i) - 49;
+    if (c < 0 || c >= W || b[c].length >= H || win) return null;
+    const p = i % 2 + 1; b[c].push(p);
+    win = winLine(b, c, b[c].length - 1, p);
+  }
+  return { b, win };
+}
+function winLine(b, c, r, p) {
+  for (const [dc, dr] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+    const line = [[c, r]];
+    for (const s of [1, -1]) {
+      let x = c + dc * s, y = r + dr * s;
+      while (x >= 0 && x < W && y >= 0 && y < H && b[x][y] === p) { line.push([x, y]); x += dc * s; y += dr * s; }
+    }
+    if (line.length >= 4) return { p, line };
+  }
+  return null;
+}
+
+// ---- worker ----
+const src = $('engine').textContent + `
+onmessage = e => {
+  const d = e.data;
+  if (d.book !== undefined) { postMessage({ type: 'book', n: C4.loadBook(d.book) }); return; }
+  const t0 = Date.now();
+  C4.analyze(d.seq, (c, s) => postMessage({ type: 'col', id: d.id, c, s }));
+  // how far the opening book reaches behind each column (to break ties toward covered lines)
+  const cov = [];
+  for (let c = 1; c <= 7; c++) {
+    let n = 0;
+    if (BOOK) for (let r = 1; r <= 7; r++) for (let x = 1; x <= 7; x++) if (setPos(d.seq + c + r + x) && BOOK.has(key())) n++;
+    cov.push(n);
+  }
+  postMessage({ type: 'done', id: d.id, ms: Date.now() - t0, cov });
+};`;
+const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+const bookText = $('book').textContent.trim();
+
+function spawn() {
+  if (wk) wk.terminate();
+  wk = new Worker(url); busy = false;
+  wk.onmessage = onMsg;
+  wk.postMessage({ book: bookText });
+}
+function onMsg(e) {
+  const d = e.data;
+  if (d.type === 'book') { bookN = d.n; $('badge').textContent = bookN ? `미리 계산한 판 ${bookN.toLocaleString('ko-KR')}개` : '실시간 계산'; return; }
+  if (d.id !== reqId) return;
+  if (d.type === 'col') { results[d.c] = d.s; render(); }
+  if (d.type === 'done') { busy = false; clearInterval(timer); covs.set(seq, d.cov); cache.set(seq, results.slice()); render(); }
+}
+function analyze() {
+  clearInterval(timer);
+  const g = build(seq);
+  if (!g || g.win || seq.length >= W * H) { results = null; render(); return; }
+  if (cache.has(seq)) { results = cache.get(seq).slice(); render(); return; }
+  if (busy) spawn();
+  results = Array(W).fill(undefined);
+  reqId++; busy = true; started = Date.now();
+  wk.postMessage({ id: reqId, seq });
+  timer = setInterval(render, 1000);
+  render();
+}
+
+// ---- moves ----
+function play(c) {
+  const g = build(seq);
+  if (!g || g.win || g.b[c].length >= H) return;
+  seq += c + 1; justDropped = c; commit();
+}
+function undo() { if (!seq) return; seq = seq.slice(0, -1); justDropped = -1; commit(); }
+function commit() { store.set('c4.seq', seq); $('seqIn').value = seq; analyze(); }
+
+// ---- text ----
+// s: score for the side to move at a position with m stones -> result for "me"
+function view(s, m) {
+  if (s === null || s === undefined) return null;
+  if (s === 0) return { cls: 'd', t: '비김', n: '', winner: 0 };
+  const mover = m % 2 + 1, moverWins = s > 0;
+  const winner = moverWins ? mover : 3 - mover;
+  const k = moverWins ? 22 - s - Math.floor(m / 2) : 22 + s - Math.ceil(m / 2);
+  const iWin = winner === me;
+  return { cls: iWin ? 'w' : 'l', t: iWin ? '내 승' : '내 패', n: k + '수', k, winner };
+}
+const side = p => p === 1 ? '선공' : '후공';
+const dot = p => `<span class="dot${p === 2 ? ' p2' : ''}"></span>`;
+const colName = c => (c + 1) + '열';
+
+function render() {
+  const g = build(seq) || build('');
+  const m = seq.length, mover = m % 2 + 1, mine = mover === me;
+  const over = g.win || m >= W * H;
+  const done = results && results.every(v => v !== undefined);
+
+  // best column (my turn only)
+  let best = -1;
+  if (!over && done && mine) {
+    let bs = -99, bc = -1;
+    const cov = covs.get(seq) || [];
+    for (const c of [3, 2, 4, 1, 5, 0, 6]) {
+      const s = results[c], n = cov[c] || 0;
+      if (s !== null && (s > bs || (s === bs && n > bc))) { bs = s; bc = n; best = c; }
+    }
+  }
+
+  // evals
+  $('evtitle').innerHTML = over ? '' : mine ? `${dot(mover)}내가 이 열에 두면` : `${dot(mover)}친구가 이 열에 두면 (내 결과)`;
+  $('evals').innerHTML = Array.from({ length: W }, (_, c) => {
+    if (over || !results) return '<div><b>&nbsp;</b><small></small></div>';
+    const s = results[c];
+    if (s === null) return '<div class="wait"><b>꽉 참</b><small></small></div>';
+    if (s === undefined) return '<div class="wait"><b>계산 중</b><small></small></div>';
+    const v = view(s, m);
+    return `<div class="${v.cls}"><b>${v.t}</b><small>${v.n}</small></div>`;
+  }).join('');
+
+  // board
+  const winSet = new Set(g.win ? g.win.line.map(([x, y]) => x + ',' + y) : []);
+  const lastC = m ? seq.charCodeAt(m - 1) - 49 : -1;
+  $('board').innerHTML = Array.from({ length: W }, (_, c) => {
+    const col = g.b[c], h = col.length;
+    let cells = '';
+    for (let r = H - 1; r >= 0; r--) {
+      let cl = '';
+      if (r < h) {
+        cl = 'p' + col[r];
+        if (c === lastC && r === h - 1) cl += ' last' + (c === justDropped ? ' drop' : '');
+        if (winSet.has(c + ',' + r)) cl += ' win';
+      } else if (r === h && !over) cl = 'ghost' + (mover === 2 ? ' g2' : '');
+      cells += `<span class="cell"><i class="${cl}"></i></span>`;
+    }
+    const full = h >= H;
+    return `<button class="col${c === best ? ' best' : ''}" data-c="${c}" ${over || full ? 'disabled' : ''} aria-label="${colName(c)}에 두기">${cells}</button>`;
+  }).join('');
+  justDropped = -1;
+
+  // status
+  let head, sub;
+  if (g.win) {
+    head = g.win.p === me ? `${dot(me)}<em>내가</em> 이겼습니다` : `${dot(3 - me)}친구가 이겼습니다`;
+    sub = '처음부터를 눌러 다음 판을 시작하세요. 선공이면 첫 수는 4열입니다.';
+  } else if (m >= W * H) {
+    head = '판이 다 차서 비겼습니다'; sub = '처음부터를 눌러 다음 판을 시작하세요.';
+  } else if (!done) {
+    const n = results ? results.filter(v => v !== undefined).length : 0;
+    const sec = Math.round((Date.now() - started) / 1000);
+    head = `${dot(mover)}${mine ? '내' : '친구'} 차례 · 계산 중`;
+    sub = `${n}/7열 끝 · ${sec}초. 미리 계산한 표에 없는 초반 판이라 오래 걸릴 수 있습니다.` + (mine ? '' : ' 친구가 둔 열은 지금 바로 눌러도 됩니다.');
+  } else if (mine) {
+    const v = view(results[best], m);
+    head = `${dot(mover)}내 차례 · <em>${colName(best)}</em>에 두세요`;
+    if (v.cls === 'w') {
+      const wins = results.map((s, c) => s !== null && view(s, m).cls === 'w' ? c : -1).filter(c => c >= 0);
+      sub = (v.k === 1 ? '이 열에 두면 바로 네 개가 이어집니다.' :
+        `이기는 판입니다. 이 열에 두고 계속 연두 테두리대로 두면 친구가 어떻게 막아도 돌 ${v.k}개 안에 이깁니다.`) +
+        (wins.length > 1 ? ` 이기는 열: ${wins.map(colName).join(', ')}.` : '');
+    } else if (v.cls === 'd') {
+      sub = '친구가 끝까지 최선을 두면 비기는 판입니다. 친구가 실수하면 이기는 열이 나타납니다.';
+    } else {
+      sub = `친구가 끝까지 최선을 두면 어디에 둬도 지는 판입니다. 이 열이 가장 오래(친구 돌 ${v.k}개) 버팁니다. 친구가 실수하면 다시 이길 수 있습니다.`;
+    }
+  } else {
+    const mist = results.map((s, c) => s !== null && view(s, m).cls === 'w' ? c : -1).filter(c => c >= 0);
+    head = `${dot(mover)}친구 차례`;
+    sub = '친구가 둔 열을 판에서 누르세요.' + (mist.length && mist.length < 7 ? ` 친구가 ${mist.map(colName).join(', ')}에 두면 내가 이기는 판이 됩니다.` : '');
+  }
+  $('status').innerHTML = `<strong>${head}</strong><div>${sub}</div>`;
+  $('undo').disabled = !seq; $('reset').disabled = !seq;
+}
+
+// ---- events ----
+$('board').addEventListener('click', e => { const b = e.target.closest('.col'); if (b && !b.disabled) play(+b.dataset.c); });
+$('undo').addEventListener('click', undo);
+$('reset').addEventListener('click', () => { seq = ''; commit(); });
+function setMe(v) { me = v; store.set('c4.me', String(v)); $('me1').setAttribute('aria-pressed', v === 1); $('me2').setAttribute('aria-pressed', v === 2); render(); }
+$('me1').addEventListener('click', () => setMe(1));
+$('me2').addEventListener('click', () => setMe(2));
+$('seqForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('seqIn').value.replace(/[^1-7]/g, '');
+  let ok = '';
+  for (const ch of v) { const g = build(ok + ch); if (!g) break; ok += ch; if (g.win) break; }
+  seq = ok; commit();
+});
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key >= '1' && e.key <= '7') { play(+e.key - 1); e.preventDefault(); }
+  else if (e.key === 'Backspace') { undo(); e.preventDefault(); }
+});
+
+// ---- start ----
+const saved = store.get('c4.seq') || '';
+seq = build(saved) ? saved : '';
+me = store.get('c4.me') === '2' ? 2 : 1;
+setMe(me);
+spawn();
+commit();
+}
+</script>
+</body>
+</html>
